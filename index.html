@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نظام متابعة الشيفتات والتغطيات</title>
+<link href="https://googleapis.com" rel="stylesheet">
+<style>
+:root {
+  --primary: #1e3a8a; --primary-light: #3b82f6; --bg: #f1f5f9;
+  --card: #ffffff; --text: #1e293b; --border: #e2e8f0;
+  --morning: #dbeafe; --morning-text: #1e40af;
+  --middle: #fef3c7; --middle-text: #92400e;
+  --night: #e0e7ff; --night-text: #3730a3;
+  --leave: #fee2e2; --leave-text: #991b1b;
+  --cover: #dcfce7; --cover-text: #166534;
+}
+* { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 50px; }
+header {
+  background: linear-gradient(135deg, #0f172a, #1e3a8a); color: white;
+  padding: 14px 20px; display: flex; justify-content: space-between;
+  align-items: center; flex-wrap: wrap; gap: 10px;
+}
+header h1 { margin: 0; font-size: 1.2rem; font-weight: 800; }
+.header-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.status-badge {
+  font-size: 0.78rem; padding: 4px 10px; border-radius: 20px;
+  background: rgba(255,255,255,0.15); display: flex; align-items: center; gap: 6px;
+}
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; }
+.role-badge {
+  font-size: 0.8rem; padding: 4px 12px; border-radius: 20px;
+  background: #f59e0b; color: #000; font-weight: 800;
+}
+.tabs {
+  display: flex; background: white; padding: 8px 16px; gap: 8px;
+  border-bottom: 1px solid var(--border); overflow-x: auto; position: sticky; top: 0; z-index: 100;
+}
+.tab-btn {
+  border: none; background: transparent; padding: 9px 16px; border-radius: 8px;
+  font-weight: 700; color: #64748b; cursor: pointer; white-space: nowrap;
+}
+.tab-btn.active { background: var(--primary); color: white; }
+.container { max-width: 1200px; margin: 18px auto; padding: 0 14px; }
+.section { display: none; }
+.section.active { display: block; }
+.controls-card {
+  background: var(--card); padding: 14px; border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.04); display: flex; flex-wrap: wrap;
+  gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 18px;
+}
+.date-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+input[type="date"], input[type="password"], select, input[type="text"] {
+  padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; background: white;
+}
+.btn {
+  padding: 8px 14px; border: none; border-radius: 8px; font-weight: 700;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-size: 0.85rem;
+}
+.btn-primary { background: var(--primary); color: white; }
+.btn-success { background: #16a34a; color: white; }
+.btn-warning { background: #d97706; color: white; }
+.btn-outline { background: #f8fafc; border: 1px solid #cbd5e1; color: var(--text); }
+.btn-danger { background: #dc2626; color: white; }
+.shifts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+.shift-col {
+  background: var(--card); border-radius: 12px; overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05); border: 1px solid var(--border);
+}
+.shift-header { padding: 11px 14px; font-weight: 800; font-size: 1rem; display: flex; justify-content: space-between; }
+.header-morning { background: var(--morning); color: var(--morning-text); }
+.header-middle { background: var(--middle); color: var(--middle-text); }
+.header-night { background: var(--night); color: var(--night-text); }
+.header-leave { background: var(--leave); color: var(--leave-text); }
+.emp-list { padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
+.emp-card {
+  background: #f8fafc; border: 1px solid #e2e8f0; padding: 9px 11px; border-radius: 8px;
+  display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+}
+.emp-card:hover { border-color: var(--primary-light); background: #eff6ff; }
+.emp-name { font-weight: 700; font-size: 0.92rem; }
+.badge { font-size: 0.72rem; padding: 2px 7px; border-radius: 6px; font-weight: 700; display: inline-block; margin-top: 3px; }
+.badge-cover { background: var(--cover); color: var(--cover-text); }
+.badge-swap { background: #f3e8ff; color: #6b21a8; }
+.badge-note { background: #e2e8f0; color: #475569; }
+.card-box { background: var(--card); border-radius: 12px; padding: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-top: 18px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; min-width: 580px; }
+th, td { padding: 10px; text-align: right; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
+th { background: #f8fafc; font-weight: 800; color: #334155; }
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65);
+  display: none; justify-content: center; align-items: center; z-index: 1000; padding: 14px;
+}
+.modal-overlay.open { display: flex; }
+.modal { background: white; width: 100%; max-width: 430px; border-radius: 14px; padding: 18px; }
+.modal h3 { margin-top: 0; color: var(--primary); border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.form-group { margin-bottom: 12px; }
+.form-group label { display: block; font-weight: 700; margin-bottom: 5px; font-size: 0.88rem; }
+.form-group select, .form-group input { width: 100%; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.day-title { font-size: 1.1rem; font-weight: 800; color: var(--primary); }
+.admin-only, .staff-only { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📋 نظام متابعة الشيفتات والتغطيات</h1>
+  <div class="header-tools">
+    <span class="role-badge" id="role-display">وضع المشاهدة فقط</span>
+    <button class="btn btn-warning" id="login-btn" onclick="openLoginModal()">🔑 تسجيل دخول للتعديل</button>
+    <button class="btn btn-danger" id="logout-btn" style="display:none;" onclick="logoutRole()">خروج</button>
+    <div class="status-badge">
+      <span class="dot" id="conn-dot"></span>
+      <span id="conn-text">متصل</span>
+    </div>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" onclick="switchTab('daily', this)">📅 المتابعة اليومية</button>
+  <button class="tab-btn admin-only" onclick="switchTab('reports', this)">📊 التقارير (أسبوعي / شهري)</button>
+  <button class="tab-btn admin-only" onclick="switchTab('template', this)">⚙️ الجدول الثابت والموظفين</button>
+</div>
+
+<div class="container">
+  <!-- 1. DAILY VIEW -->
+  <div id="tab-daily" class="section active">
+    <div class="controls-card">
+      <div class="date-nav">
+        <button class="btn btn-outline" onclick="changeDate(-1)">◀ السابق</button>
+        <input type="date" id="current-date" onchange="loadDayData()">
+        <button class="btn btn-outline" onclick="changeDate(1)">التالي ▶</button>
+        <button class="btn btn-outline" onclick="setToday()">اليوم</button>
+      </div>
+      <div class="day-title" id="day-name-display">السبت</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-warning staff-only" onclick="openSwapModal()">🔄 تبديل شيفت</button>
+        <button class="btn btn-success" onclick="shareDailyWhatsApp()">📲 واتساب اليوم</button>
+      </div>
+    </div>
+
+    <div class="shifts-grid">
+      <div class="shift-col">
+        <div class="shift-header header-morning"><span>☀️ صباحي</span><span id="count-morning">0</span></div>
+        <div class="emp-list" id="list-morning"></div>
+      </div>
+      <div class="shift-col">
+        <div class="shift-header header-middle"><span>🌤️ وسط</span><span id="count-middle">0</span></div>
+        <div class="emp-list" id="list-middle"></div>
+      </div>
+      <div class="shift-col">
+        <div class="shift-header header-night"><span>🌙 مبيت</span><span id="count-night">0</span></div>
+        <div class="emp-list" id="list-night"></div>
+      </div>
+      <div class="shift-col">
+        <div class="shift-header header-leave"><span>🏖️ إجازة</span><span id="count-leave">0</span></div>
+        <div class="emp-list" id="list-leave"></div>
+      </div>
+    </div>
+
+    <div class="card-box">
+      <h3 style="margin-top:0;">📝 سجل حركات اليوم (الإجازات، التغطيات، التبديلات)</h3>
+      <table>
+        <thead>
+          <tr><th>النوع</th><th>الموظف الأساسي</th><th>التفاصيل / البديل</th><th>ملاحظات</th><th class="admin-only">إجراء</th></tr>
+        </thead>
+        <tbody id="daily-logs-body"></tbody>
+      </table>
+    </div>
+  </div>
+  <!-- 2. REPORTS VIEW (ADMIN ONLY) -->
+  <div id="tab-reports" class="section">
+    <div class="controls-card">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <label><strong>نوع التقرير:</strong></label>
+        <select id="report-preset" onchange="applyReportPreset()">
+          <option value="week">تقرير أسبوعي (الأسبوع الحالي)</option>
+          <option value="month">تقرير شهري (الشهر الحالي)</option>
+          <option value="custom">فترة مخصصة</option>
+        </select>
+        <span>من:</span><input type="date" id="rep-from">
+        <span>إلى:</span><input type="date" id="rep-to">
+        <button class="btn btn-primary" onclick="generateReport()">🔍 عرض</button>
+      </div>
+      <button class="btn btn-success" onclick="shareReportWhatsApp()">📲 واتساب التقرير</button>
+    </div>
+
+    <div class="card-box">
+      <h3 style="margin-top:0;">📊 ملخص أداء وحضور الموظفين</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>اسم الموظف</th><th>صباحي</th><th>وسط</th><th>مبيت</th>
+            <th>إجمالي العمل</th><th>الإجازات</th><th>أيام التغطية</th><th>مرات التبديل</th>
+          </tr>
+        </thead>
+        <tbody id="report-table-body"></tbody>
+      </table>
+    </div>
+
+    <div class="card-box">
+      <h3 style="margin-top:0;">📋 سجل التغطيات والتبديلات التفصيلي</h3>
+      <table>
+        <thead>
+          <tr><th>التاريخ</th><th>اليوم</th><th>نوع الحركة</th><th>التفاصيل</th><th>ملاحظات</th></tr>
+        </thead>
+        <tbody id="report-events-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 3. TEMPLATE VIEW (ADMIN ONLY) -->
+  <div id="tab-template" class="section">
+    <div class="controls-card">
+      <div><strong>⚙️ إعدادات الجدول الأسبوعي الثابت</strong></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input type="text" id="new-emp-name" placeholder="اسم موظف جديد...">
+        <button class="btn btn-primary" onclick="addEmployee()">➕ إضافة</button>
+        <button class="btn btn-outline" onclick="resetDefaultTemplate()">إعادة ضبط الأصلي</button>
+      </div>
+    </div>
+    <div class="card-box">
+      <table>
+        <thead>
+          <tr>
+            <th>الموظف</th><th>السبت</th><th>الأحد</th><th>الاثنين</th>
+            <th>الثلاثاء</th><th>الأربعاء</th><th>الخميس</th><th>الجمعة</th><th>حذف</th>
+          </tr>
+        </thead>
+        <tbody id="template-body"></tbody>
+      </table>
+      <div style="margin-top:14px; text-align:left;">
+        <button class="btn btn-success" onclick="saveTemplate()">💾 حفظ الجدول الثابت</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: LOGIN -->
+<div class="modal-overlay" id="login-modal">
+  <div class="modal">
+    <h3>🔑 تسجيل الدخول</h3>
+    <div class="form-group">
+      <label>أدخل الرقم السري (باسورد العمليات أو المشرف):</label>
+      <input type="password" id="login-pass-input" placeholder="••••">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('login-modal')">إلغاء</button>
+      <button class="btn btn-primary" onclick="checkLogin()">دخول</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: EDIT EMPLOYEE DAY -->
+<div class="modal-overlay" id="emp-modal">
+  <div class="modal">
+    <h3 id="modal-emp-title">تعديل حالة الموظف</h3>
+    <input type="hidden" id="modal-emp-name">
+    <div class="form-group">
+      <label>الشيفت / الحالة في هذا اليوم:</label>
+      <select id="modal-shift-select" onchange="toggleLeaveOptions()">
+        <option value="morning">☀️ صباحي</option>
+        <option value="middle">🌤️ وسط</option>
+        <option value="night">🌙 مبيت</option>
+        <option value="leave">🏖️ إجازة</option>
+      </select>
+    </div>
+    <div id="leave-extra-fields" style="display:none; background:#f8fafc; padding:10px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:10px;">
+      <div class="form-group">
+        <label>من نزل مكانه (تغطية)؟</label>
+        <select id="modal-cover-emp"></select>
+      </div>
+      <div class="form-group" style="margin-bottom:0;">
+        <label>البديل غطّى في شيفت:</label>
+        <select id="modal-cover-shift">
+          <option value="same">نفس شيفت الموظف الأساسي</option>
+          <option value="morning">صباحي</option>
+          <option value="middle">وسط</option>
+          <option value="night">مبيت</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>ملاحظات (اختياري):</label>
+      <input type="text" id="modal-note" placeholder="سبب الإجازة أو التعديل...">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('emp-modal')">إلغاء</button>
+      <button class="btn btn-primary" onclick="saveEmployeeDayChange()">حفظ التعديل</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: SWAP -->
+<div class="modal-overlay" id="swap-modal">
+  <div class="modal">
+    <h3>🔄 تسجيل تبديل شيفت بين موظفين</h3>
+    <div class="form-group"><label>الموظف الأول:</label><select id="swap-emp1"></select></div>
+    <div class="form-group"><label>الموظف الثاني:</label><select id="swap-emp2"></select></div>
+    <div class="form-group"><label>ملاحظات التبديل:</label><input type="text" id="swap-note" placeholder="مثال: تبديل ظروف خاصة"></div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('swap-modal')">إلغاء</button>
+      <button class="btn btn-warning" onclick="executeSwap()">تأكيد التبديل</button>
+    </div>
+  </div>
+</div>
+<script>
+const DB_URL = "https://qahera-cam-default-rtdb.firebaseio.com";
+const STAFF_PASS = "1111"; // باسورد عمل إجازة أو تبديل
+const ADMIN_PASS = "9999"; // باسورد المشرف (كل الصلاحيات والتقارير)
+
+const DAYS_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const SHIFT_NAMES = { morning: "صباحي", middle: "وسط", night: "مبيت", leave: "إجازة" };
+
+const DEFAULT_EMPLOYEES = [
+  "نبيل", "محمود صلاح", "اسلام", "عبدالهادي", "محمد السيد (ميزو)",
+  "محمود المحمدي", "عاطف", "احمد صابر", "امين", "محمود رحله", "عبد الرحمن"
+];
+
+const DEFAULT_TEMPLATE = {
+  "نبيل":               { 6:"leave", 0:"morning", 1:"morning", 2:"morning", 3:"morning", 4:"morning", 5:"leave" },
+  "محمود صلاح":         { 6:"leave", 0:"night",   1:"morning", 2:"morning", 3:"morning", 4:"morning", 5:"leave" },
+  "اسلام":              { 6:"leave", 0:"morning", 1:"leave",   2:"leave",   3:"middle",  4:"leave",   5:"middle" },
+  "عبدالهادي":          { 6:"leave", 0:"middle",  1:"morning", 2:"middle",  3:"middle",  4:"leave",   5:"leave" },
+  "محمد السيد (ميزو)":  { 6:"leave", 0:"middle",  1:"leave",   2:"leave",   3:"middle",  4:"middle",  5:"night" },
+  "محمود المحمدي":      { 6:"night", 0:"leave",   1:"middle",  2:"night",   3:"leave",   4:"leave",   5:"morning" },
+  "عاطف":               { 6:"night", 0:"leave",   1:"night",   2:"leave",   3:"leave",   4:"morning", 5:"middle" },
+  "احمد صابر":          { 6:"middle",0:"middle",  1:"morning", 2:"middle",  3:"leave",   4:"leave",   5:"leave" },
+  "امين":               { 6:"middle",0:"leave",   1:"middle",  2:"morning", 3:"leave",   4:"middle",  5:"leave" },
+  "محمود رحله":         { 6:"morning",0:"morning",1:"night",   2:"leave",   3:"night",   4:"leave",   5:"leave" },
+  "عبد الرحمن":         { 6:"morning",0:"morning",1:"leave",   2:"leave",   3:"morning", 4:"middle",  5:"leave" }
+};
+
+let currentRole = "viewer"; // viewer | staff | admin
+let appState = { employees: [...DEFAULT_EMPLOYEES], template: JSON.parse(JSON.stringify(DEFAULT_TEMPLATE)) };
+let currentDayObj = { shifts: {}, events: [] };
+
+window.onload = async () => {
+  setToday(false);
+  applyReportPreset();
+  updateRoleUI();
+  await initFirebaseData();
+  loadDayData();
+};
+
+function openLoginModal() {
+  document.getElementById("login-pass-input").value = "";
+  document.getElementById("login-modal").classList.add("open");
+}
+
+function checkLogin() {
+  const pass = document.getElementById("login-pass-input").value.trim();
+  if (pass === ADMIN_PASS) {
+    currentRole = "admin";
+    closeModal("login-modal");
+    updateRoleUI();
+    renderDailyBoard();
+  } else if (pass === STAFF_PASS) {
+    currentRole = "staff";
+    closeModal("login-modal");
+    updateRoleUI();
+    renderDailyBoard();
+  } else {
+    alert("الرقم السري غير صحيح!");
+  }
+}
+
+function logoutRole() {
+  currentRole = "viewer";
+  updateRoleUI();
+  switchTab("daily", document.querySelector(".tab-btn"));
+  renderDailyBoard();
+}
+
+function updateRoleUI() {
+  const roleBadge = document.getElementById("role-display");
+  const loginBtn = document.getElementById("login-btn");
+  const logoutBtn = document.getElementById("logout-btn");
+
+  document.querySelectorAll(".admin-only").forEach(el => {
+    el.style.display = (currentRole === "admin") ? "" : "none";
+  });
+  document.querySelectorAll(".staff-only").forEach(el => {
+    el.style.display = (currentRole === "staff" || currentRole === "admin") ? "" : "none";
+  });
+
+  if (currentRole === "admin") {
+    roleBadge.innerText = "وضع المشرف (صلاحية كاملة)";
+    roleBadge.style.background = "#4ade80";
+    loginBtn.style.display = "none";
+    logoutBtn.style.display = "inline-flex";
+  } else if (currentRole === "staff") {
+    roleBadge.innerText = "وضع العمليات (إجازات وتبديل)";
+    roleBadge.style.background = "#38bdf8";
+    loginBtn.style.display = "none";
+    logoutBtn.style.display = "inline-flex";
+  } else {
+    roleBadge.innerText = "وضع المشاهدة فقط";
+    roleBadge.style.background = "#f59e0b";
+    loginBtn.style.display = "inline-flex";
+    logoutBtn.style.display = "none";
+  }
+}
+
+async function initFirebaseData() {
+  try {
+    setStatus(true, "مزامنة...");
+    const res = await fetch(`${DB_URL}/shiftSystem.json`);
+    const data = await res.json();
+    if (data && data.employees && data.template) {
+      appState.employees = data.employees;
+      appState.template = data.template;
+    } else {
+      await fetch(`${DB_URL}/shiftSystem.json`, {
+        method: "PUT",
+        body: JSON.stringify({ employees: appState.employees, template: appState.template })
+      });
+    }
+    setStatus(true, "متصل");
+  } catch (e) {
+    setStatus(false, "غير متصل");
+  }
+}
+
+function setStatus(ok, text) {
+  document.getElementById("conn-dot").style.background = ok ? "#4ade80" : "#f87171";
+  document.getElementById("conn-text").innerText = text;
+}
+
+function switchTab(tab, btnEl) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
+  if (btnEl) btnEl.classList.add("active");
+  document.getElementById(`tab-${tab}`).classList.add("active");
+  if (tab === "reports") generateReport();
+  if (tab === "template") renderTemplateTable();
+}
+
+function setToday(reload = true) {
+  const iso = new Date().toISOString().split("T")[0];
+  document.getElementById("current-date").value = iso;
+  if (reload) loadDayData();
+}
+
+function changeDate(delta) {
+  const inp = document.getElementById("current-date");
+  const d = new Date(inp.value);
+  d.setDate(d.getDate() + delta);
+  inp.value = d.toISOString().split("T")[0];
+  loadDayData();
+}
+
+function getDayIndex(dateStr) {
+  return new Date(dateStr + "T00:00:00").getDay();
+}
+
+function buildDefaultDay(dateStr) {
+  const dayIdx = getDayIndex(dateStr);
+  const shifts = {};
+  appState.employees.forEach(emp => {
+    shifts[emp] = (appState.template[emp] && appState.template[emp][dayIdx]) || "leave";
+  });
+  return { shifts, events: [] };
+}
+
+async function loadDayData() {
+  const dateStr = document.getElementById("current-date").value;
+  const dayIdx = getDayIndex(dateStr);
+  document.getElementById("day-name-display").innerText = `يوم ${DAYS_AR[dayIdx]} (${dateStr})`;
+  try {
+    setStatus(true, "تحميل...");
+    const res = await fetch(`${DB_URL}/shiftSystem/days/${dateStr}.json`);
+    const saved = await res.json();
+    if (saved && saved.shifts) {
+      currentDayObj = { shifts: saved.shifts, events: saved.events || [] };
+      appState.employees.forEach(emp => {
+        if (!currentDayObj.shifts[emp]) {
+          currentDayObj.shifts[emp] = (appState.template[emp] && appState.template[emp][dayIdx]) || "leave";
+        }
+      });
+    } else {
+      currentDayObj = buildDefaultDay(dateStr);
+    }
+    setStatus(true, "متصل");
+  } catch (e) {
+    currentDayObj = buildDefaultDay(dateStr);
+    setStatus(false, "خطأ اتصال");
+  }
+  renderDailyBoard();
+}
+
+async function saveDayData() {
+  const dateStr = document.getElementById("current-date").value;
+  try {
+    setStatus(true, "حفظ...");
+    await fetch(`${DB_URL}/shiftSystem/days/${dateStr}.json`, {
+      method: "PUT",
+      body: JSON.stringify(currentDayObj)
+    });
+    setStatus(true, "تم الحفظ ✓");
+  } catch (e) {
+    alert("تعذر الحفظ في قاعدة البيانات.");
+    setStatus(false, "فشل الحفظ");
+  }
+  renderDailyBoard();
+}
+
+function renderDailyBoard() {
+  const lists = { morning: [], middle: [], night: [], leave: [] };
+  const canEdit = (currentRole === "staff" || currentRole === "admin");
+
+  appState.employees.forEach(emp => {
+    const sh = currentDayObj.shifts[emp] || "leave";
+    if (lists[sh]) lists[sh].push(emp);
+  });
+
+  ["morning", "middle", "night", "leave"].forEach(sh => {
+    const container = document.getElementById(`list-${sh}`);
+    document.getElementById(`count-${sh}`).innerText = lists[sh].length;
+    container.innerHTML = "";
+
+    lists[sh].forEach(emp => {
+      const empEvents = (currentDayObj.events || []).filter(ev => ev.emp === emp || ev.coverEmp === emp || ev.emp2 === emp);
+      let badgesHtml = "";
+      empEvents.forEach(ev => {
+        if (ev.type === "coverage" && ev.coverEmp === emp) badgesHtml += `<span class="badge badge-cover">تغطية مكان ${ev.emp}</span> `;
+        if (ev.type === "leave" && ev.emp === emp && ev.coverEmp) badgesHtml += `<span class="badge badge-note">غطّاه: ${ev.coverEmp}</span> `;
+        if (ev.type === "swap" && (ev.emp === emp || ev.emp2 === emp)) {
+          const other = ev.emp === emp ? ev.emp2 : ev.emp;
+          badgesHtml += `<span class="badge badge-swap">تبديل مع ${other}</span> `;
+        }
+      });
+
+      const card = document.createElement("div");
+      card.className = "emp-card";
+      if (canEdit) { card.onclick = () => openEmpModal(emp); }
+      else { card.style.cursor = "default"; }
+      card.innerHTML = `<div><div class="emp-name">${emp}</div><div>${badgesHtml}</div></div>${canEdit ? `<span style="color:#94a3b8; font-size:0.78rem;">تعديل ✎</span>` : ""}`;
+      container.appendChild(card);
+    });
+  });
+
+  const tbody = document.getElementById("daily-logs-body");
+  tbody.innerHTML = "";
+  const events = currentDayObj.events || [];
+  if (events.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#94a3b8;">لا توجد حركات مسجلة اليوم</td></tr>`;
+  } else {
+    events.forEach((ev, idx) => {
+      let typeLabel = "", details = "";
+      if (ev.type === "leave") {
+        typeLabel = `<span class="badge" style="background:#fee2e2;color:#991b1b;">إجازة</span>`;
+        details = ev.coverEmp ? `بديل (تغطية): <strong>${ev.coverEmp}</strong>` : "بدون بديل";
+      } else if (ev.type === "coverage") {
+        typeLabel = `<span class="badge badge-cover">تغطية</span>`;
+        details = `<strong>${ev.coverEmp}</strong> غطّى (${SHIFT_NAMES[ev.shift]}) مكان <strong>${ev.emp}</strong>`;
+      } else if (ev.type === "swap") {
+        typeLabel = `<span class="badge badge-swap">تبديل</span>`;
+        details = `بين <strong>${ev.emp}</strong> و <strong>${ev.emp2}</strong>`;
+      }
+      const delBtn = (currentRole === "admin")
+        ? `<td><button class="btn btn-danger" style="padding:3px 8px; font-size:0.75rem;" onclick="deleteEvent(${idx})">حذف</button></td>`
+        : `<td class="admin-only" style="display:none;"></td>`;
+      tbody.innerHTML += `<tr><td>${typeLabel}</td><td><strong>${ev.emp}</strong></td><td>${details}</td><td>${ev.note || "-"}</td>${delBtn}</tr>`;
+    });
+  }
+}
+
+function openEmpModal(emp) {
+  if (currentRole === "viewer") return;
+  document.getElementById("modal-emp-name").value = emp;
+  document.getElementById("modal-emp-title").innerText = `تعديل حالة: ${emp}`;
+  document.getElementById("modal-shift-select").value = currentDayObj.shifts[emp] || "leave";
+  document.getElementById("modal-note").value = "";
+
+  const coverSel = document.getElementById("modal-cover-emp");
+  coverSel.innerHTML = `<option value="">-- بدون بديل --</option>`;
+  appState.employees.forEach(other => {
+    if (other !== emp) coverSel.innerHTML += `<option value="${other}">${other} (${SHIFT_NAMES[currentDayObj.shifts[other]]})</option>`;
+  });
+  toggleLeaveOptions();
+  document.getElementById("emp-modal").classList.add("open");
+}
+
+function toggleLeaveOptions() {
+  const val = document.getElementById("modal-shift-select").value;
+  document.getElementById("leave-extra-fields").style.display = (val === "leave") ? "block" : "none";
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+async function saveEmployeeDayChange() {
+  const emp = document.getElementById("modal-emp-name").value;
+  const oldShift = currentDayObj.shifts[emp];
+  const newShift = document.getElementById("modal-shift-select").value;
+  const coverEmp = document.getElementById("modal-cover-emp").value;
+  const coverShiftChoice = document.getElementById("modal-cover-shift").value;
+  const note = document.getElementById("modal-note").value.trim();
+
+  currentDayObj.shifts[emp] = newShift;
+  if (!currentDayObj.events) currentDayObj.events = [];
+
+  if (newShift === "leave") {
+    const targetShift = (coverShiftChoice === "same") ? (oldShift !== "leave" ? oldShift : "morning") : coverShiftChoice;
+    currentDayObj.events.push({ type: "leave", emp, coverEmp: coverEmp || null, shift: targetShift, note });
+    if (coverEmp) {
+      currentDayObj.shifts[coverEmp] = targetShift;
+      currentDayObj.events.push({ type: "coverage", emp, coverEmp, shift: targetShift, note: note || `تغطية إجازة ${emp}` });
+    }
+  } else if (note) {
+    currentDayObj.events.push({ type: "note", emp, shift: newShift, note: `تغيير إلى ${SHIFT_NAMES[newShift]} - ${note}` });
+  }
+  closeModal("emp-modal");
+  await saveDayData();
+}
+
+async function deleteEvent(idx) {
+  if (currentRole !== "admin") return;
+  if (!confirm("هل تريد حذف هذا السجل؟")) return;
+  currentDayObj.events.splice(idx, 1);
+  await saveDayData();
+}
+
+function openSwapModal() {
+  if (currentRole === "viewer") return;
+  const s1 = document.getElementById("swap-emp1"), s2 = document.getElementById("swap-emp2");
+  s1.innerHTML = ""; s2.innerHTML = "";
+  appState.employees.forEach(emp => {
+    const opt = `<option value="${emp}">${emp} (${SHIFT_NAMES[currentDayObj.shifts[emp]]})</option>`;
+    s1.innerHTML += opt; s2.innerHTML += opt;
+  });
+  if (appState.employees.length > 1) s2.selectedIndex = 1;
+  document.getElementById("swap-note").value = "";
+  document.getElementById("swap-modal").classList.add("open");
+}
+
+async function executeSwap() {
+  const emp1 = document.getElementById("swap-emp1").value;
+  const emp2 = document.getElementById("swap-emp2").value;
+  const note = document.getElementById("swap-note").value.trim();
+  if (emp1 === emp2) return alert("اختر موظفين مختلفين!");
+
+  const sh1 = currentDayObj.shifts[emp1], sh2 = currentDayObj.shifts[emp2];
+  currentDayObj.shifts[emp1] = sh2;
+  currentDayObj.shifts[emp2] = sh1;
+
+  if (!currentDayObj.events) currentDayObj.events = [];
+  currentDayObj.events.push({ type: "swap", emp: emp1, emp2, note: note || `${SHIFT_NAMES[sh1]} ⇄ ${SHIFT_NAMES[sh2]}` });
+  closeModal("swap-modal");
+  await saveDayData();
+}
+
+function applyReportPreset() {
+  const preset = document.getElementById("report-preset").value;
+  const now = new Date();
+  let from = new Date(), to = new Date();
+  if (preset === "week") {
+    const day = now.getDay();
+    const diffToSat = (day === 6) ? 0 : -(day + 1);
+    from.setDate(now.getDate() + diffToSat);
+    to = new Date(from);
+    to.setDate(from.getDate() + 6);
+  } else if (preset === "month") {
+    from = new Date(now.getFullYear(), now.getMonth(), 1);
+    to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  } else return;
+  document.getElementById("rep-from").value = from.toISOString().split("T")[0];
+  document.getElementById("rep-to").value = to.toISOString().split("T")[0];
+}
+
+async function generateReport() {
+  const fromStr = document.getElementById("rep-from").value;
+  const toStr = document.getElementById("rep-to").value;
+  if (!fromStr || !toStr) return;
+
+  let savedDays = {};
+  try {
+    const res = await fetch(`${DB_URL}/shiftSystem/days.json`);
+    savedDays = (await res.json()) || {};
+  } catch (e) {}
+
+  const stats = {};
+  appState.employees.forEach(emp => stats[emp] = { morning:0, middle:0, night:0, leave:0, coverage:0, swaps:0 });
+  const allEvents = [];
+  let curr = new Date(fromStr + "T00:00:00");
+  const end = new Date(toStr + "T00:00:00");
+
+  while (curr <= end) {
+    const dStr = curr.toISOString().split("T")[0];
+    const dayIdx = curr.getDay();
+    const dayRecord = savedDays[dStr] || buildDefaultDay(dStr);
+
+    appState.employees.forEach(emp => {
+      const sh = dayRecord.shifts[emp] || "leave";
+      if (stats[emp][sh] !== undefined) stats[emp][sh]++;
+    });
+
+    if (dayRecord.events) {
+      dayRecord.events.forEach(ev => {
+        if (ev.type === "coverage" && stats[ev.coverEmp]) stats[ev.coverEmp].coverage++;
+        if (ev.type === "swap") {
+          if (stats[ev.emp]) stats[ev.emp].swaps++;
+          if (stats[ev.emp2]) stats[ev.emp2].swaps++;
+        }
+        if (ev.type !== "note") allEvents.push({ date: dStr, dayName: DAYS_AR[dayIdx], ...ev });
+      });
+    }
+    curr.setDate(curr.getDate() + 1);
+  }
+
+  const tbody = document.getElementById("report-table-body");
+  tbody.innerHTML = "";
+  appState.employees.forEach(emp => {
+    const s = stats[emp];
+    tbody.innerHTML += `<tr><td><strong>${emp}</strong></td><td>${s.morning}</td><td>${s.middle}</td><td>${s.night}</td><td><strong>${s.morning + s.middle + s.night}</strong></td><td style="color:#991b1b;">${s.leave}</td><td style="background:#f0fdf4; color:#166534; font-weight:800;">${s.coverage}</td><td>${s.swaps}</td></tr>`;
+  });
+
+  const evBody = document.getElementById("report-events-body");
+  evBody.innerHTML = allEvents.length ? "" : `<tr><td colspan="5" style="text-align:center; color:#94a3b8;">لا توجد حركات في هذه الفترة</td></tr>`;
+  allEvents.forEach(ev => {
+    let typeTxt = ev.type === "coverage" ? "تغطية" : (ev.type === "swap" ? "تبديل" : "إجازة");
+    let det = ev.type === "coverage" ? `${ev.coverEmp} غطّى مكان ${ev.emp} (${SHIFT_NAMES[ev.shift]})`
+            : ev.type === "swap" ? `تبديل بين ${ev.emp} و ${ev.emp2}`
+            : `إجازة: ${ev.emp} ${ev.coverEmp ? `(بديله: ${ev.coverEmp})` : "(بدون بديل)"}`;
+    evBody.innerHTML += `<tr><td>${ev.date}</td><td>${ev.dayName}</td><td><strong>${typeTxt}</strong></td><td>${det}</td><td>${ev.note || "-"}</td></tr>`;
+  });
+}
+function renderTemplateTable() {
+  const tbody = document.getElementById("template-body");
+  tbody.innerHTML = "";
+  const dayOrder =;
+  appState.employees.forEach(emp => {
+    let row = `<tr><td><strong>${emp}</strong></td>`;
+    dayOrder.forEach(dIdx => {
+      const val = (appState.template[emp] && appState.template[emp][dIdx]) || "leave";
+      row += `<td><select data-emp="${emp}" data-day="${dIdx}" class="tpl-sel">
+        <option value="morning" ${val==="morning"?"selected":""}>صباحي</option>
+        <option value="middle" ${val==="middle"?"selected":""}>وسط</option>
+        <option value="night" ${val==="night"?"selected":""}>مبيت</option>
+        <option value="leave" ${val==="leave"?"selected":""}>إجازة</option>
+      </select></td>`;
+    });
+    row += `<td><button class="btn btn-danger" style="padding:3px 8px;" onclick="removeEmployee('${emp}')">✕</button></td></tr>`;
+    tbody.innerHTML += row;
+  });
+}
+
+async function saveTemplate() {
+  document.querySelectorAll(".tpl-sel").forEach(sel => {
+    const emp = sel.getAttribute("data-emp"), day = sel.getAttribute("data-day");
+    if (!appState.template[emp]) appState.template[emp] = {};
+    appState.template[emp][day] = sel.value;
+  });
+  await fetch(`${DB_URL}/shiftSystem.json`, {
+    method: "PATCH",
+    body: JSON.stringify({ employees: appState.employees, template: appState.template })
+  });
+  alert("تم حفظ الجدول الثابت!");
+  loadDayData();
+}
+
+function addEmployee() {
+  const inp = document.getElementById("new-emp-name");
+  const name = inp.value.trim();
+  if (!name || appState.employees.includes(name)) return;
+  appState.employees.push(name);
+  appState.template[name] = { 6:"leave", 0:"leave", 1:"leave", 2:"leave", 3:"leave", 4:"leave", 5:"leave" };
+  inp.value = "";
+  renderTemplateTable();
+}
+
+function removeEmployee(emp) {
+  if (!confirm(`حذف (${emp})؟`)) return;
+  appState.employees = appState.employees.filter(e => e !== emp);
+  delete appState.template[emp];
+  renderTemplateTable();
+}
+
+async function resetDefaultTemplate() {
+  if (!confirm("استعادة الجدول الأصلي؟")) return;
+  appState.employees = [...DEFAULT_EMPLOYEES];
+  appState.template = JSON.parse(JSON.stringify(DEFAULT_TEMPLATE));
+  renderTemplateTable();
+  await saveTemplate();
+}
+
+function shareDailyWhatsApp() {
+  const dateStr = document.getElementById("current-date").value;
+  let msg = `📅 *جدول يوم ${DAYS_AR[getDayIndex(dateStr)]} (${dateStr})*\n\n`;
+  ["morning", "middle", "night", "leave"].forEach(sh => {
+    const emps = appState.employees.filter(e => currentDayObj.shifts[e] === sh);
+    msg += `*${SHIFT_NAMES[sh]}:* ${emps.length ? emps.join(" - ") : "لا يوجد"}\n`;
+  });
+  window.open(`https://wa.me{encodeURIComponent(msg)}`, "_blank");
+}
+
+function shareReportWhatsApp() {
+  const fromStr = document.getElementById("rep-from").value, toStr = document.getElementById("rep-to").value;
+  let msg = `📊 *تقرير الشيفتات (${fromStr} إلى ${toStr})*\n\n`;
+  document.querySelectorAll("#report-table-body tr").forEach(r => {
+    const c = r.querySelectorAll("td");
+    if (c.length >= 8) msg += `• *${c[0].innerText}*: عمل(${c[4].innerText}) | إجازة(${c[5].innerText}) | تغطية(${c[6].innerText}) | تبديل(${c[7].innerText})\n`;
+  });
+  window.open(`https://wa.me{encodeURIComponent(msg)}`, "_blank");
+}
+</script>
+</body>
+</html>
+
