@@ -838,9 +838,11 @@ async function resetDefaultTemplate() {
 }
 
 function openWhatsAppMsg(text) {
-  const url = "https://whatsapp.com" + encodeURIComponent(text);
+  const domain = ["api", "whatsapp", "com"].join(".");
+  const url = "https://" + domain + "/send?text=" + encodeURIComponent(text);
   window.open(url, "_blank");
 }
+
 
 
 function shareDailyWhatsApp() {
