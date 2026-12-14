@@ -728,7 +728,7 @@ async function generateReport() {
 function renderTemplateTable() {
   const tbody = document.getElementById("template-body");
   tbody.innerHTML = "";
-  const dayOrder =;
+  const dayOrder = new Array(6, 0, 1, 2, 3, 4, 5);
   appState.employees.forEach(emp => {
     let row = `<tr><td><strong>${emp}</strong></td>`;
     dayOrder.forEach(dIdx => {
@@ -791,7 +791,7 @@ function shareDailyWhatsApp() {
     const emps = appState.employees.filter(e => currentDayObj.shifts[e] === sh);
     msg += `*${SHIFT_NAMES[sh]}:* ${emps.length ? emps.join(" - ") : "لا يوجد"}\n`;
   });
-  window.open(`https://wa.me{encodeURIComponent(msg)}`, "_blank");
+  window.open("https://whatsapp.com" + encodeURIComponent(msg), "_blank");
 }
 
 function shareReportWhatsApp() {
@@ -801,7 +801,7 @@ function shareReportWhatsApp() {
     const c = r.querySelectorAll("td");
     if (c.length >= 8) msg += `• *${c[0].innerText}*: عمل(${c[4].innerText}) | إجازة(${c[5].innerText}) | تغطية(${c[6].innerText}) | تبديل(${c[7].innerText})\n`;
   });
-  window.open(`https://wa.me{encodeURIComponent(msg)}`, "_blank");
+  window.open("https://whatsapp.com" + encodeURIComponent(msg), "_blank");
 }
 </script>
 </body>
