@@ -52,7 +52,7 @@ header h1 { margin: 0; font-size: 1.2rem; font-weight: 800; }
 }
 .date-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 input[type="date"], input[type="password"], select, input[type="text"] {
-  padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.9rem; background: white;
+  padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.88rem; background: white;
 }
 .btn {
   padding: 8px 14px; border: none; border-radius: 8px; font-weight: 700;
@@ -84,6 +84,7 @@ input[type="date"], input[type="password"], select, input[type="text"] {
 .badge-cover { background: var(--cover); color: var(--cover-text); }
 .badge-swap { background: #f3e8ff; color: #6b21a8; }
 .badge-note { background: #e2e8f0; color: #475569; }
+.badge-double { background: #fef08a; color: #854d0e; }
 .card-box { background: var(--card); border-radius: 12px; padding: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-top: 18px; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; min-width: 580px; }
 th, td { padding: 10px; text-align: right; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
@@ -101,6 +102,12 @@ th { background: #f8fafc; font-weight: 800; color: #334155; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .day-title { font-size: 1.1rem; font-weight: 800; color: var(--primary); }
 .admin-only, .staff-only { display: none; }
+.emp-report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 16px; }
+.emp-rep-card { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; }
+.emp-rep-head { background: #1e3a8a; color: #fff; padding: 10px 14px; font-weight: 800; display: flex; justify-content: space-between; }
+.emp-rep-body { max-height: 320px; overflow-y: auto; padding: 8px 12px; font-size: 0.84rem; }
+.rep-day-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed #e2e8f0; gap: 8px; }
+.rep-day-row:last-child { border-bottom: none; }
 </style>
 </head>
 <body>
@@ -175,8 +182,8 @@ th { background: #f8fafc; font-weight: 800; color: #334155; }
       <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <label><strong>نوع التقرير:</strong></label>
         <select id="report-preset" onchange="applyReportPreset()">
-          <option value="week">تقرير أسبوعي (الأسبوع الحالي)</option>
-          <option value="month">تقرير شهري (الشهر الحالي)</option>
+          <option value="week">تقرير أسبوعي (7 أيام)</option>
+          <option value="month">تقرير شهري (30 يوم / الشهر الحالي)</option>
           <option value="custom">فترة مخصصة</option>
         </select>
         <span>من:</span><input type="date" id="rep-from">
@@ -192,7 +199,7 @@ th { background: #f8fafc; font-weight: 800; color: #334155; }
         <thead>
           <tr>
             <th>اسم الموظف</th><th>صباحي</th><th>وسط</th><th>مبيت</th>
-            <th>إجمالي العمل</th><th>الإجازات</th><th>أيام التغطية</th><th>مرات التبديل</th>
+            <th>إجمالي الشيفتات</th><th>الإجازات</th><th>أيام التغطية</th><th>مرات التبديل</th>
           </tr>
         </thead>
         <tbody id="report-table-body"></tbody>
@@ -200,7 +207,12 @@ th { background: #f8fafc; font-weight: 800; color: #334155; }
     </div>
 
     <div class="card-box">
-      <h3 style="margin-top:0;">📋 سجل التغطيات والتبديلات التفصيلي</h3>
+      <h3 style="margin-top:0;">📅 تفاصيل حضور كل موظف باليوم (السبت، الأحد، ... / الـ 30 يوم)</h3>
+      <div class="emp-report-grid" id="emp-detailed-cards"></div>
+    </div>
+
+    <div class="card-box">
+      <h3 style="margin-top:0;">📋 سجل التغطيات والتبديلات خلال الفترة</h3>
       <table>
         <thead>
           <tr><th>التاريخ</th><th>اليوم</th><th>نوع الحركة</th><th>التفاصيل</th><th>ملاحظات</th></tr>
@@ -263,6 +275,9 @@ th { background: #f8fafc; font-weight: 800; color: #334155; }
         <option value="morning">☀️ صباحي</option>
         <option value="middle">🌤️ وسط</option>
         <option value="night">🌙 مبيت</option>
+        <option value="morning+middle">☀️🌤️ صباحي + وسط</option>
+        <option value="middle+night">🌤️🌙 وسط + مبيت</option>
+        <option value="morning+night">☀️🌙 صباحي + مبيت</option>
         <option value="leave">🏖️ إجازة</option>
       </select>
     </div>
@@ -307,11 +322,19 @@ th { background: #f8fafc; font-weight: 800; color: #334155; }
 </div>
 <script>
 const DB_URL = "https://qahera-cam-default-rtdb.firebaseio.com";
-const STAFF_PASS = "1111"; // باسورد عمل إجازة أو تبديل
-const ADMIN_PASS = "9999"; // باسورد المشرف (كل الصلاحيات والتقارير)
+const STAFF_PASS = "1111";
+const ADMIN_PASS = "9999";
 
 const DAYS_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
-const SHIFT_NAMES = { morning: "صباحي", middle: "وسط", night: "مبيت", leave: "إجازة" };
+const SHIFT_NAMES = {
+  "morning": "صباحي",
+  "middle": "وسط",
+  "night": "مبيت",
+  "morning+middle": "صباحي + وسط",
+  "middle+night": "وسط + مبيت",
+  "morning+night": "صباحي + مبيت",
+  "leave": "إجازة"
+};
 
 const DEFAULT_EMPLOYEES = [
   "نبيل", "محمود صلاح", "اسلام", "عبدالهادي", "محمد السيد (ميزو)",
@@ -332,7 +355,7 @@ const DEFAULT_TEMPLATE = {
   "عبد الرحمن":         { 6:"morning",0:"morning",1:"leave",   2:"leave",   3:"morning", 4:"middle",  5:"leave" }
 };
 
-let currentRole = "viewer"; // viewer | staff | admin
+let currentRole = "viewer";
 let appState = { employees: [...DEFAULT_EMPLOYEES], template: JSON.parse(JSON.stringify(DEFAULT_TEMPLATE)) };
 let currentDayObj = { shifts: {}, events: [] };
 
@@ -351,19 +374,9 @@ function openLoginModal() {
 
 function checkLogin() {
   const pass = document.getElementById("login-pass-input").value.trim();
-  if (pass === ADMIN_PASS) {
-    currentRole = "admin";
-    closeModal("login-modal");
-    updateRoleUI();
-    renderDailyBoard();
-  } else if (pass === STAFF_PASS) {
-    currentRole = "staff";
-    closeModal("login-modal");
-    updateRoleUI();
-    renderDailyBoard();
-  } else {
-    alert("الرقم السري غير صحيح!");
-  }
+  if (pass === ADMIN_PASS) { currentRole = "admin"; closeModal("login-modal"); updateRoleUI(); renderDailyBoard(); }
+  else if (pass === STAFF_PASS) { currentRole = "staff"; closeModal("login-modal"); updateRoleUI(); renderDailyBoard(); }
+  else { alert("الرقم السري غير صحيح!"); }
 }
 
 function logoutRole() {
@@ -378,33 +391,26 @@ function updateRoleUI() {
   const loginBtn = document.getElementById("login-btn");
   const logoutBtn = document.getElementById("logout-btn");
 
-    document.querySelectorAll(".admin-only").forEach(el => {
+  document.querySelectorAll(".admin-only").forEach(el => {
     if (currentRole === "admin") {
       el.style.display = (el.tagName === "TH" || el.tagName === "TD") ? "table-cell" : "inline-block";
     } else {
       el.style.display = "none";
     }
   });
-
   document.querySelectorAll(".staff-only").forEach(el => {
-    el.style.display = (currentRole === "staff" || currentRole === "admin") ? "" : "none";
+    el.style.display = (currentRole === "staff" || currentRole === "admin") ? "inline-flex" : "none";
   });
 
   if (currentRole === "admin") {
-    roleBadge.innerText = "وضع المشرف (صلاحية كاملة)";
-    roleBadge.style.background = "#4ade80";
-    loginBtn.style.display = "none";
-    logoutBtn.style.display = "inline-flex";
+    roleBadge.innerText = "وضع المشرف (صلاحية كاملة)"; roleBadge.style.background = "#4ade80";
+    loginBtn.style.display = "none"; logoutBtn.style.display = "inline-flex";
   } else if (currentRole === "staff") {
-    roleBadge.innerText = "وضع العمليات (إجازات وتبديل)";
-    roleBadge.style.background = "#38bdf8";
-    loginBtn.style.display = "none";
-    logoutBtn.style.display = "inline-flex";
+    roleBadge.innerText = "وضع العمليات (إجازات وتبديل)"; roleBadge.style.background = "#38bdf8";
+    loginBtn.style.display = "none"; logoutBtn.style.display = "inline-flex";
   } else {
-    roleBadge.innerText = "وضع المشاهدة فقط";
-    roleBadge.style.background = "#f59e0b";
-    loginBtn.style.display = "inline-flex";
-    logoutBtn.style.display = "none";
+    roleBadge.innerText = "وضع المشاهدة فقط"; roleBadge.style.background = "#f59e0b";
+    loginBtn.style.display = "inline-flex"; logoutBtn.style.display = "none";
   }
 }
 
@@ -423,9 +429,7 @@ async function initFirebaseData() {
       });
     }
     setStatus(true, "متصل");
-  } catch (e) {
-    setStatus(false, "غير متصل");
-  }
+  } catch (e) { setStatus(false, "غير متصل"); }
 }
 
 function setStatus(ok, text) {
@@ -443,8 +447,7 @@ function switchTab(tab, btnEl) {
 }
 
 function setToday(reload = true) {
-  const iso = new Date().toISOString().split("T")[0];
-  document.getElementById("current-date").value = iso;
+  document.getElementById("current-date").value = new Date().toISOString().split("T")[0];
   if (reload) loadDayData();
 }
 
@@ -456,10 +459,7 @@ function changeDate(delta) {
   loadDayData();
 }
 
-function getDayIndex(dateStr) {
-  return new Date(dateStr + "T00:00:00").getDay();
-}
-
+function getDayIndex(dateStr) { return new Date(dateStr + "T00:00:00").getDay(); }
 function buildDefaultDay(dateStr) {
   const dayIdx = getDayIndex(dateStr);
   const shifts = {};
@@ -484,14 +484,9 @@ async function loadDayData() {
           currentDayObj.shifts[emp] = (appState.template[emp] && appState.template[emp][dayIdx]) || "leave";
         }
       });
-    } else {
-      currentDayObj = buildDefaultDay(dateStr);
-    }
+    } else { currentDayObj = buildDefaultDay(dateStr); }
     setStatus(true, "متصل");
-  } catch (e) {
-    currentDayObj = buildDefaultDay(dateStr);
-    setStatus(false, "خطأ اتصال");
-  }
+  } catch (e) { currentDayObj = buildDefaultDay(dateStr); setStatus(false, "خطأ اتصال"); }
   renderDailyBoard();
 }
 
@@ -504,10 +499,7 @@ async function saveDayData() {
       body: JSON.stringify(currentDayObj)
     });
     setStatus(true, "تم الحفظ ✓");
-  } catch (e) {
-    alert("تعذر الحفظ في قاعدة البيانات.");
-    setStatus(false, "فشل الحفظ");
-  }
+  } catch (e) { alert("تعذر الحفظ."); setStatus(false, "فشل الحفظ"); }
   renderDailyBoard();
 }
 
@@ -517,7 +509,12 @@ function renderDailyBoard() {
 
   appState.employees.forEach(emp => {
     const sh = currentDayObj.shifts[emp] || "leave";
-    if (lists[sh]) lists[sh].push(emp);
+    if (sh === "leave") {
+      lists.leave.push(emp);
+    } else {
+      const parts = sh.split("+");
+      parts.forEach(p => { if (lists[p]) lists[p].push(emp); });
+    }
   });
 
   ["morning", "middle", "night", "leave"].forEach(sh => {
@@ -526,8 +523,12 @@ function renderDailyBoard() {
     container.innerHTML = "";
 
     lists[sh].forEach(emp => {
+      const fullShift = currentDayObj.shifts[emp] || "";
       const empEvents = (currentDayObj.events || []).filter(ev => ev.emp === emp || ev.coverEmp === emp || ev.emp2 === emp);
       let badgesHtml = "";
+      if (fullShift.includes("+")) {
+        badgesHtml += `<span class="badge badge-double">شيفتين (${SHIFT_NAMES[fullShift]})</span> `;
+      }
       empEvents.forEach(ev => {
         if (ev.type === "coverage" && ev.coverEmp === emp) badgesHtml += `<span class="badge badge-cover">تغطية مكان ${ev.emp}</span> `;
         if (ev.type === "leave" && ev.emp === emp && ev.coverEmp) badgesHtml += `<span class="badge badge-note">غطّاه: ${ev.coverEmp}</span> `;
@@ -559,7 +560,7 @@ function renderDailyBoard() {
         details = ev.coverEmp ? `بديل (تغطية): <strong>${ev.coverEmp}</strong>` : "بدون بديل";
       } else if (ev.type === "coverage") {
         typeLabel = `<span class="badge badge-cover">تغطية</span>`;
-        details = `<strong>${ev.coverEmp}</strong> غطّى (${SHIFT_NAMES[ev.shift]}) مكان <strong>${ev.emp}</strong>`;
+        details = `<strong>${ev.coverEmp}</strong> غطّى (${SHIFT_NAMES[ev.shift] || ev.shift}) مكان <strong>${ev.emp}</strong>`;
       } else if (ev.type === "swap") {
         typeLabel = `<span class="badge badge-swap">تبديل</span>`;
         details = `بين <strong>${ev.emp}</strong> و <strong>${ev.emp2}</strong>`;
@@ -582,7 +583,7 @@ function openEmpModal(emp) {
   const coverSel = document.getElementById("modal-cover-emp");
   coverSel.innerHTML = `<option value="">-- بدون بديل --</option>`;
   appState.employees.forEach(other => {
-    if (other !== emp) coverSel.innerHTML += `<option value="${other}">${other} (${SHIFT_NAMES[currentDayObj.shifts[other]]})</option>`;
+    if (other !== emp) coverSel.innerHTML += `<option value="${other}">${other} (${SHIFT_NAMES[currentDayObj.shifts[other]] || currentDayObj.shifts[other]})</option>`;
   });
   toggleLeaveOptions();
   document.getElementById("emp-modal").classList.add("open");
@@ -594,6 +595,15 @@ function toggleLeaveOptions() {
 }
 
 function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+function combineShifts(existing, added) {
+  if (!existing || existing === "leave" || existing === added) return added;
+  const order = new Array("morning", "middle", "night");
+  const set = new Set(existing.split("+"));
+  set.add(added);
+  return order.filter(s => set.has(s)).join("+");
+}
+
 async function saveEmployeeDayChange() {
   const emp = document.getElementById("modal-emp-name").value;
   const oldShift = currentDayObj.shifts[emp];
@@ -606,10 +616,11 @@ async function saveEmployeeDayChange() {
   if (!currentDayObj.events) currentDayObj.events = [];
 
   if (newShift === "leave") {
-    const targetShift = (coverShiftChoice === "same") ? (oldShift !== "leave" ? oldShift : "morning") : coverShiftChoice;
+    const baseOld = oldShift.split("+")[0];
+    const targetShift = (coverShiftChoice === "same") ? (baseOld !== "leave" ? baseOld : "morning") : coverShiftChoice;
     currentDayObj.events.push({ type: "leave", emp, coverEmp: coverEmp || null, shift: targetShift, note });
     if (coverEmp) {
-      currentDayObj.shifts[coverEmp] = targetShift;
+      currentDayObj.shifts[coverEmp] = combineShifts(currentDayObj.shifts[coverEmp], targetShift);
       currentDayObj.events.push({ type: "coverage", emp, coverEmp, shift: targetShift, note: note || `تغطية إجازة ${emp}` });
     }
   } else if (note) {
@@ -618,7 +629,6 @@ async function saveEmployeeDayChange() {
   closeModal("emp-modal");
   await saveDayData();
 }
-
 async function deleteEvent(idx) {
   if (currentRole !== "admin") return;
   if (!confirm("هل تريد حذف هذا السجل؟")) return;
@@ -631,7 +641,7 @@ function openSwapModal() {
   const s1 = document.getElementById("swap-emp1"), s2 = document.getElementById("swap-emp2");
   s1.innerHTML = ""; s2.innerHTML = "";
   appState.employees.forEach(emp => {
-    const opt = `<option value="${emp}">${emp} (${SHIFT_NAMES[currentDayObj.shifts[emp]]})</option>`;
+    const opt = `<option value="${emp}">${emp} (${SHIFT_NAMES[currentDayObj.shifts[emp]] || currentDayObj.shifts[emp]})</option>`;
     s1.innerHTML += opt; s2.innerHTML += opt;
   });
   if (appState.employees.length > 1) s2.selectedIndex = 1;
@@ -685,7 +695,12 @@ async function generateReport() {
   } catch (e) {}
 
   const stats = {};
-  appState.employees.forEach(emp => stats[emp] = { morning:0, middle:0, night:0, leave:0, coverage:0, swaps:0 });
+  const empLogs = {};
+  appState.employees.forEach(emp => {
+    stats[emp] = { morning:0, middle:0, night:0, leave:0, coverage:0, swaps:0 };
+    empLogs[emp] = [];
+  });
+
   const allEvents = [];
   let curr = new Date(fromStr + "T00:00:00");
   const end = new Date(toStr + "T00:00:00");
@@ -693,11 +708,29 @@ async function generateReport() {
   while (curr <= end) {
     const dStr = curr.toISOString().split("T")[0];
     const dayIdx = curr.getDay();
+    const dayName = DAYS_AR[dayIdx];
     const dayRecord = savedDays[dStr] || buildDefaultDay(dStr);
 
     appState.employees.forEach(emp => {
       const sh = dayRecord.shifts[emp] || "leave";
-      if (stats[emp][sh] !== undefined) stats[emp][sh]++;
+      if (sh === "leave") {
+        stats[emp].leave++;
+      } else {
+        sh.split("+").forEach(p => { if (stats[emp][p] !== undefined) stats[emp][p]++; });
+      }
+
+      let extraNote = "";
+      if (dayRecord.events) {
+        dayRecord.events.forEach(ev => {
+          if (ev.type === "coverage" && ev.coverEmp === emp) extraNote += ` (تغطية مكان ${ev.emp})`;
+          if (ev.type === "leave" && ev.emp === emp && ev.coverEmp) extraNote += ` (غطّاه ${ev.coverEmp})`;
+          if (ev.type === "swap" && (ev.emp === emp || ev.emp2 === emp)) {
+            const other = ev.emp === emp ? ev.emp2 : ev.emp;
+            extraNote += ` (تبديل مع ${other})`;
+          }
+        });
+      }
+      empLogs[emp].push({ date: dStr, dayName, shiftText: (SHIFT_NAMES[sh] || sh) + extraNote, isLeave: sh === "leave" });
     });
 
     if (dayRecord.events) {
@@ -707,7 +740,7 @@ async function generateReport() {
           if (stats[ev.emp]) stats[ev.emp].swaps++;
           if (stats[ev.emp2]) stats[ev.emp2].swaps++;
         }
-        if (ev.type !== "note") allEvents.push({ date: dStr, dayName: DAYS_AR[dayIdx], ...ev });
+        if (ev.type !== "note") allEvents.push({ date: dStr, dayName, ...ev });
       });
     }
     curr.setDate(curr.getDate() + 1);
@@ -720,11 +753,23 @@ async function generateReport() {
     tbody.innerHTML += `<tr><td><strong>${emp}</strong></td><td>${s.morning}</td><td>${s.middle}</td><td>${s.night}</td><td><strong>${s.morning + s.middle + s.night}</strong></td><td style="color:#991b1b;">${s.leave}</td><td style="background:#f0fdf4; color:#166534; font-weight:800;">${s.coverage}</td><td>${s.swaps}</td></tr>`;
   });
 
+  const cardsBox = document.getElementById("emp-detailed-cards");
+  cardsBox.innerHTML = "";
+  appState.employees.forEach(emp => {
+    const s = stats[emp];
+    let rowsHtml = "";
+    empLogs[emp].forEach(item => {
+      const color = item.isLeave ? "color:#991b1b;" : "color:#1e3a8a; font-weight:700;";
+      rowsHtml += `<div class="rep-day-row"><span>${item.dayName} (${item.date})</span><span style="${color}">${item.shiftText}</span></div>`;
+    });
+    cardsBox.innerHTML += `<div class="emp-rep-card"><div class="emp-rep-head"><span>👤 ${emp}</span><span>${s.morning + s.middle + s.night} شيفت</span></div><div class="emp-rep-body">${rowsHtml}</div></div>`;
+  });
+
   const evBody = document.getElementById("report-events-body");
   evBody.innerHTML = allEvents.length ? "" : `<tr><td colspan="5" style="text-align:center; color:#94a3b8;">لا توجد حركات في هذه الفترة</td></tr>`;
   allEvents.forEach(ev => {
     let typeTxt = ev.type === "coverage" ? "تغطية" : (ev.type === "swap" ? "تبديل" : "إجازة");
-    let det = ev.type === "coverage" ? `${ev.coverEmp} غطّى مكان ${ev.emp} (${SHIFT_NAMES[ev.shift]})`
+    let det = ev.type === "coverage" ? `${ev.coverEmp} غطّى مكان ${ev.emp} (${SHIFT_NAMES[ev.shift] || ev.shift})`
             : ev.type === "swap" ? `تبديل بين ${ev.emp} و ${ev.emp2}`
             : `إجازة: ${ev.emp} ${ev.coverEmp ? `(بديله: ${ev.coverEmp})` : "(بدون بديل)"}`;
     evBody.innerHTML += `<tr><td>${ev.date}</td><td>${ev.dayName}</td><td><strong>${typeTxt}</strong></td><td>${det}</td><td>${ev.note || "-"}</td></tr>`;
@@ -742,6 +787,9 @@ function renderTemplateTable() {
         <option value="morning" ${val==="morning"?"selected":""}>صباحي</option>
         <option value="middle" ${val==="middle"?"selected":""}>وسط</option>
         <option value="night" ${val==="night"?"selected":""}>مبيت</option>
+        <option value="morning+middle" ${val==="morning+middle"?"selected":""}>صباحي + وسط</option>
+        <option value="middle+night" ${val==="middle+night"?"selected":""}>وسط + مبيت</option>
+        <option value="morning+night" ${val==="morning+night"?"selected":""}>صباحي + مبيت</option>
         <option value="leave" ${val==="leave"?"selected":""}>إجازة</option>
       </select></td>`;
     });
@@ -789,14 +837,29 @@ async function resetDefaultTemplate() {
   await saveTemplate();
 }
 
+function openWhatsAppMsg(text) {
+  const base = "https://" + "https://whatsapp.com";
+  const url = base + encodeURIComponent(text);
+  const a = document.createElement("a");
+  a.href = url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
 function shareDailyWhatsApp() {
   const dateStr = document.getElementById("current-date").value;
   let msg = `📅 *جدول يوم ${DAYS_AR[getDayIndex(dateStr)]} (${dateStr})*\n\n`;
   ["morning", "middle", "night", "leave"].forEach(sh => {
-    const emps = appState.employees.filter(e => currentDayObj.shifts[e] === sh);
+    const emps = appState.employees.filter(e => {
+      const val = currentDayObj.shifts[e] || "leave";
+      return sh === "leave" ? val === "leave" : val.split("+").includes(sh);
+    });
     msg += `*${SHIFT_NAMES[sh]}:* ${emps.length ? emps.join(" - ") : "لا يوجد"}\n`;
   });
-  window.open("https://whatsapp.com" + encodeURIComponent(msg), "_blank");
+  openWhatsAppMsg(msg);
 }
 
 function shareReportWhatsApp() {
@@ -804,9 +867,11 @@ function shareReportWhatsApp() {
   let msg = `📊 *تقرير الشيفتات (${fromStr} إلى ${toStr})*\n\n`;
   document.querySelectorAll("#report-table-body tr").forEach(r => {
     const c = r.querySelectorAll("td");
-    if (c.length >= 8) msg += `• *${c[0].innerText}*: عمل(${c[4].innerText}) | إجازة(${c[5].innerText}) | تغطية(${c[6].innerText}) | تبديل(${c[7].innerText})\n`;
+    if (c.length >= 8) {
+      msg += `• *${c.item(0).innerText}*: عمل(${c.item(4).innerText}) | إجازة(${c.item(5).innerText}) | تغطية(${c.item(6).innerText}) | تبديل(${c.item(7).innerText})\n`;
+    }
   });
-  window.open("https://whatsapp.com" + encodeURIComponent(msg), "_blank");
+  openWhatsAppMsg(msg);
 }
 </script>
 </body>
