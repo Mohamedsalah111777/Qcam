@@ -378,9 +378,14 @@ function updateRoleUI() {
   const loginBtn = document.getElementById("login-btn");
   const logoutBtn = document.getElementById("logout-btn");
 
-  document.querySelectorAll(".admin-only").forEach(el => {
-    el.style.display = (currentRole === "admin") ? "" : "none";
+    document.querySelectorAll(".admin-only").forEach(el => {
+    if (currentRole === "admin") {
+      el.style.display = (el.tagName === "TH" || el.tagName === "TD") ? "table-cell" : "inline-block";
+    } else {
+      el.style.display = "none";
+    }
   });
+
   document.querySelectorAll(".staff-only").forEach(el => {
     el.style.display = (currentRole === "staff" || currentRole === "admin") ? "" : "none";
   });
